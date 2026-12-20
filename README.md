@@ -32,6 +32,42 @@ If you publish `Joy`, run a mapper on the robot, for example
 `ros2 launch teleop_twist_joy teleop-launch.py joy_vel:=cmd_vel` (skip its
 `joy_node`). Keep a `cmd_vel` timeout or watchdog on the robot.
 
+## Security: use a trusted network or a VPN
+
+> [!WARNING]
+> rosbridge has **no encryption and no login**. PocketViz connects over plain
+> `ws://`, so everything sent between the phone and the robot is readable by
+> anyone on the same network, and anyone who can reach port 9090 can send
+> commands.
+
+On an untrusted network, someone could:
+
+- **Drive the robot** by publishing to `/cmd_vel`, or send any other topic or
+  service call rosbridge allows.
+- **See what the robot sees:** maps, laser scans, point clouds, camera images
+  and its position.
+- **Pretend to be the robot** and show the app false data.
+
+Only connect over one of these:
+
+- A **private network you control**, such as a home or lab Wi-Fi with a strong
+  password or a password-protected phone hotspot. Never use public or shared
+  Wi-Fi.
+- A **VPN** such as [Tailscale](https://tailscale.com) or WireGuard, which
+  encrypts the connection and limits who can reach the robot. This is the
+  recommended way to connect from outside the robot's local network.
+
+On the robot:
+
+- **Never expose port 9090 to the internet.** Don't port-forward it on your
+  router.
+- Bind rosbridge to the VPN or LAN interface only, for example
+  `ros2 launch rosbridge_server rosbridge_websocket_launch.xml address:=<vpn-ip>`,
+  and block port 9090 elsewhere with a firewall.
+- A TLS reverse proxy (`wss://`) encrypts traffic, but on its own it doesn't
+  control who can connect. Pair it with a VPN or with authentication at the
+  proxy.
+
 ## Building
 
 Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install)
@@ -78,6 +114,20 @@ forward/back, turn, deadman and turbo.
 ## Notes
 
 - `NSAllowsArbitraryLoads` is enabled so `ws://` works over VPNs such as
-  Tailscale. Before App Store submission, narrow it down or move to `wss://`.
+  Tailscale (see [Security](#security-use-a-trusted-network-or-a-vpn)). Before
+  App Store submission, narrow it down or move to `wss://`.
 - Large point clouds are slow over JSON rosbridge. Lower the robot-side rate
   or use a voxel filter. A binary transport is on the roadmap.
+
+## License
+
+Copyright 2026 Ben Richey
+
+Licensed under the [Apache License, Version 2.0](LICENSE). You may not use
+this project except in compliance with the License. Unless required by
+applicable law or agreed to in writing, software distributed under the
+License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS
+OF ANY KIND, either express or implied.
+
+This app controls physical robots. Use it at your own risk, and keep a
+hardware emergency stop and a robot-side `cmd_vel` timeout in place.
