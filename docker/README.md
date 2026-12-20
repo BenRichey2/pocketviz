@@ -45,9 +45,16 @@ cylinder obstacles.
 | `/points` | `sensor_msgs/PointCloud2` | Simulated 16-ring 3D lidar (walls + floor), x/y/z/intensity, 5 Hz |
 | `/visualization_marker` | `visualization_msgs/Marker` | Spinning arrow at the origin |
 | `/visualization_marker_array` | `visualization_msgs/MarkerArray` | Every marker type 0–9, per-point colours, and one marker that blinks with ADD/DELETE |
+| `/camera/image_raw` | `sensor_msgs/Image` | 320×240 `rgb8` view from `camera_link`, 5 Hz, with a timestamp overlay |
+| `/camera/image_raw/compressed` | `sensor_msgs/CompressedImage` | Same view as JPEG |
+| `/camera/depth/image_raw` | `sensor_msgs/Image` | `32FC1` depth in metres, NaN where nothing is hit |
+| `/camera/camera_info` | `sensor_msgs/CameraInfo` | Pinhole model, 90° horizontal field of view |
 
 Suggested setup in the app: fixed frame `map`, then add displays for the topics
-above. They're all listed under **Add display → By topic**.
+above. They're all listed under **Add display → By topic**. The camera shows a
+simple rendered view of the room: shaded walls, blue boxes, magenta
+cylinders and a checkerboard floor. The overlay shows the robot's mode and
+the time, so you can see how fresh each frame is.
 
 ## Teleop
 

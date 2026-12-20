@@ -8,6 +8,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ros-${ROS_DISTRO}-rosbridge-suite \
       python3-numpy \
+      python3-pil \
  && rm -rf /var/lib/apt/lists/*
 
 COPY demo_robot.py demo.launch.py check_rosbridge.py /demo/
