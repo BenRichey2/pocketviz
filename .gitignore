@@ -1,0 +1,33 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+ios/Pods/
+ios/.symlinks/
+android/.gradle/
+android/local.properties
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.swp
+.history/
+
+# Flutter / Dart extras
+.pub-cache/
+.pub/
+coverage/
+app.*.symbols
+app.*.map.json
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Secrets (in case they end up outside android/)
+*.jks
+*.keystore
+key.properties
+.env

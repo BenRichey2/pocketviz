@@ -1,0 +1,25 @@
+name: pocketviz
+description: RViz2-style ROS 2 visualizer and gamepad teleop for Android, iOS and iPadOS.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.2
+  web_socket_channel: ^3.0.1
+  vector_math: ^2.1.4
+  gamepads: ^0.1.1
+  shared_preferences: ^2.3.2
+  material_ui: ^1.14.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
