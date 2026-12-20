@@ -32,6 +32,12 @@ If you publish `Joy`, run a mapper on the robot, for example
 `ros2 launch teleop_twist_joy teleop-launch.py joy_vel:=cmd_vel` (skip its
 `joy_node`). Keep a `cmd_vel` timeout or watchdog on the robot.
 
+### No robot? Use the demo robot
+
+`docker compose up --build` starts a simulated robot with rosbridge on port
+9090. It publishes every message type the app can display and responds to
+teleop. See [docker/README.md](docker/README.md).
+
 ## Security: use a trusted network or a VPN
 
 > [!WARNING]
