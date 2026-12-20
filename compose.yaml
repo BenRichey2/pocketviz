@@ -1,0 +1,25 @@
+# Simulated robot for testing PocketViz without real hardware.
+#
+#   docker compose up --build        # then connect the app to ws://<this-pc-ip>:9090
+#   docker compose exec demo-robot python3 /demo/check_rosbridge.py
+#
+# See docker/README.md.
+name: pocketviz-demo
+
+services:
+  demo-robot:
+    build:
+      context: ./docker/demo
+      args:
+        ROS_DISTRO: jazzy
+    image: pocketviz-demo-robot:jazzy
+    init: true
+    restart: unless-stopped
+    ports:
+      # rosbridge has no encryption or login. This publishes it on every
+      # network interface of this PC so a phone can reach it; only do that on
+      # a trusted network. Use "127.0.0.1:9090:9090" to keep it local.
+      - "9090:9090"
+    environment:
+      # Keep DDS traffic inside the container; only rosbridge is exposed.
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
