@@ -7,6 +7,7 @@ talks to it: JSON over WebSocket.
 Exits non-zero if any check fails.
 """
 import asyncio
+import base64
 import json
 import math
 import sys
@@ -29,6 +30,10 @@ TOPICS = {
     '/points': 'sensor_msgs/msg/PointCloud2',
     '/visualization_marker': 'visualization_msgs/msg/Marker',
     '/visualization_marker_array': 'visualization_msgs/msg/MarkerArray',
+    '/camera/image_raw': 'sensor_msgs/msg/Image',
+    '/camera/image_raw/compressed': 'sensor_msgs/msg/CompressedImage',
+    '/camera/depth/image_raw': 'sensor_msgs/msg/Image',
+    '/camera/camera_info': 'sensor_msgs/msg/CameraInfo',
 }
 
 results = []
@@ -107,7 +112,7 @@ async def main():
         os.makedirs(DUMP, exist_ok=True)
         for topic, text in c.raw.items():
             if text:
-                with open(os.path.join(DUMP, topic.strip('/') + '.json'), 'w') as f:
+                with open(os.path.join(DUMP, topic.strip('/').replace('/', '_') + '.json'), 'w') as f:
                     f.write(text)
         print(f'Wrote raw messages to {DUMP}')
 
@@ -151,6 +156,23 @@ async def main():
         actions = {mk['action'] for arr in c.msgs['/visualization_marker_array'] for mk in arr['markers']}
         check('MarkerArray covers types 0-9', set(range(10)) <= types, str(sorted(types)))
         check('MarkerArray includes ADD and DELETE', {0, 2} <= actions, str(sorted(actions)))
+
+    if c.msgs['/camera/image_raw']:
+        im = c.msgs['/camera/image_raw'][-1]
+        n = len(base64.b64decode(im['data']))
+        check('/camera/image_raw is rgb8 with step*height bytes',
+              im['encoding'] == 'rgb8' and n == im['step'] * im['height'],
+              f"{im['width']}x{im['height']} {im['encoding']}, {n} bytes")
+    if c.msgs['/camera/image_raw/compressed']:
+        jp = c.msgs['/camera/image_raw/compressed'][-1]
+        data = base64.b64decode(jp['data'])
+        check('/camera/image_raw/compressed is a JPEG', jp['format'] == 'jpeg' and data[:2] == b'\xff\xd8',
+              f'{len(data) // 1024} KB')
+    if c.msgs['/camera/depth/image_raw']:
+        dp = c.msgs['/camera/depth/image_raw'][-1]
+        n = len(base64.b64decode(dp['data']))
+        check('/camera/depth/image_raw is 32FC1', dp['encoding'] == '32FC1' and n == dp['width'] * dp['height'] * 4,
+              f"{dp['width']}x{dp['height']}")
 
     print('teleop')
     moved, turned, labels = await drive(c, '/cmd_vel', 'geometry_msgs/msg/Twist', lambda: {

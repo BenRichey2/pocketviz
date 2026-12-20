@@ -5,8 +5,10 @@ import '../app_state.dart';
 import '../ros/rosbridge_client.dart';
 import '../teleop/gamepad_service.dart';
 import '../teleop/teleop_controller.dart';
+import '../viz/displays/image_display.dart';
 import '../viz/viewport.dart';
 import 'displays_panel.dart';
+import 'image_panels.dart';
 import 'teleop_settings_screen.dart';
 import 'virtual_joystick.dart';
 
@@ -29,6 +31,12 @@ class _VizScreenState extends State<VizScreen> {
     final viewport = Stack(children: [
       Positioned.fill(
         child: VizViewport(ctx: app.viz, displays: app.displays, camera: app.camera),
+      ),
+      Positioned.fill(
+        child: ImagePanels(
+          ctx: app.viz,
+          displays: app.displays.whereType<ImageDisplay>().toList(),
+        ),
       ),
       const Positioned(left: 12, top: 12, child: _ConnectionChip()),
       Positioned(right: 12, bottom: 12, child: _TeleopHud(teleop: teleop)),

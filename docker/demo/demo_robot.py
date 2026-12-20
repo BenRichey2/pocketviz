@@ -13,6 +13,10 @@ teleop:
   /points                              sensor_msgs/PointCloud2 (x, y, z, intensity)
   /visualization_marker                visualization_msgs/Marker
   /visualization_marker_array          visualization_msgs/MarkerArray
+  /camera/image_raw                    sensor_msgs/Image       (rgb8, 320x240)
+  /camera/image_raw/compressed         sensor_msgs/CompressedImage (jpeg)
+  /camera/depth/image_raw              sensor_msgs/Image       (32FC1, metres)
+  /camera/camera_info                  sensor_msgs/CameraInfo
 
 It listens on:
 
@@ -25,6 +29,7 @@ to manual control. If commands stop for 0.5 s it halts (a cmd_vel watchdog,
 like a real robot should have). After 5 s with no commands it resumes the
 patrol.
 """
+import io
 import math
 import time
 
@@ -34,7 +39,9 @@ from geometry_msgs.msg import Point, PoseStamped, Quaternion, TransformStamped, 
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import Joy, LaserScan, PointCloud2, PointField
+from PIL import Image as PILImage, ImageDraw
+from sensor_msgs.msg import (CameraInfo, CompressedImage, Image, Joy, LaserScan, PointCloud2,
+                             PointField)
 from std_msgs.msg import ColorRGBA
 from tf2_msgs.msg import TFMessage
 from visualization_msgs.msg import Marker, MarkerArray
@@ -65,6 +72,9 @@ STATIC_FRAMES = {  # child: (parent, x, y, z, yaw)
     'camera_link': ('base_link', 0.25, 0.0, 0.4, 0.0),
 }
 MAP_TO_ODOM = (0.5, -0.3, math.radians(5))  # fixed "localisation" offset
+
+CAM_W, CAM_H = 320, 240
+CAM_F = (CAM_W / 2) / math.tan(math.radians(90) / 2)  # 90 deg horizontal FOV
 
 
 def build_grid():
@@ -131,6 +141,10 @@ class DemoRobot(Node):
         self.pub_points = self.create_publisher(PointCloud2, '/points', 5)
         self.pub_marker = self.create_publisher(Marker, '/visualization_marker', 10)
         self.pub_markers = self.create_publisher(MarkerArray, '/visualization_marker_array', 10)
+        self.pub_image = self.create_publisher(Image, '/camera/image_raw', 5)
+        self.pub_jpeg = self.create_publisher(CompressedImage, '/camera/image_raw/compressed', 5)
+        self.pub_depth = self.create_publisher(Image, '/camera/depth/image_raw', 5)
+        self.pub_cam_info = self.create_publisher(CameraInfo, '/camera/camera_info', 5)
 
         self.create_subscription(Twist, '/cmd_vel', self.on_twist, 10)
         self.create_subscription(TwistStamped, '/cmd_vel_stamped',
@@ -144,6 +158,7 @@ class DemoRobot(Node):
         self.create_timer(1 / 5, self.publish_points)
         self.create_timer(1 / 10, self.publish_spinner)
         self.create_timer(1 / 2, self.publish_markers_and_plan)
+        self.create_timer(1 / 5, self.publish_camera)
         self.create_timer(10.0, self.publish_map)  # also re-sent for late joiners
         self.get_logger().info('PocketViz demo robot running')
 
@@ -332,6 +347,105 @@ class DemoRobot(Node):
         msg.is_dense = True
         msg.data = cloud.tobytes()
         self.pub_points.publish(msg)
+
+    def render_camera(self):
+        """Simple ray-cast view from camera_link: shaded walls and obstacles, a
+        checkerboard floor and a sky gradient. Returns (rgb uint8 HxWx3, depth
+        float32 HxW in metres, NaN where nothing is hit)."""
+        x, y, h, yaw = self.sensor_pose('camera_link')
+        off = np.arctan((CAM_W / 2 - np.arange(CAM_W) - 0.5) / CAM_F)  # +left
+        r = self.raycast(x, y, yaw + off, 15.0)
+        d = r * np.cos(off)  # perpendicular depth per column
+        with np.errstate(invalid='ignore'):
+            hx, hy = x + r * np.cos(yaw + off), y + r * np.sin(yaw + off)
+
+        # What each column hit: outer wall, box or cylinder.
+        col = np.tile(np.array([200, 190, 170], float), (CAM_W, 1))
+        for cx, cy, bx, by in BOXES:
+            inside = (np.abs(hx - cx) <= bx + 0.15) & (np.abs(hy - cy) <= by + 0.15)
+            col[inside] = (60, 150, 255)
+        for cx, cy, cr in CYLINDERS:
+            col[(hx - cx) ** 2 + (hy - cy) ** 2 <= (cr + 0.15) ** 2] = (230, 80, 230)
+
+        v = ((CAM_H / 2 - np.arange(CAM_H) - 0.5) / CAM_F)[:, None]  # +up, H x 1
+        with np.errstate(invalid='ignore'):
+            z = h + v * d[None, :]
+        wall = np.isfinite(d)[None, :] & (z >= 0) & (z <= WALL_HEIGHT)
+        with np.errstate(divide='ignore'):
+            floor_d = np.where(v < 0, h / -v, np.inf) * np.ones((1, CAM_W))
+        floor = ~wall & (v < 0)
+
+        rgb = np.zeros((CAM_H, CAM_W, 3))
+        depth = np.full((CAM_H, CAM_W), np.nan, np.float32)
+
+        shade = np.clip(1.3 / (1 + 0.12 * d), 0.25, 1.0)
+        wall_rgb = col[None, :, :] * shade[None, :, None]
+        rgb[wall] = np.broadcast_to(wall_rgb, (CAM_H, CAM_W, 3))[wall]
+        depth[wall] = np.broadcast_to(d[None, :], (CAM_H, CAM_W))[wall]
+
+        along = floor_d / np.cos(off)[None, :]
+        fx = x + along * np.cos(yaw + off)[None, :]
+        fy = y + along * np.sin(yaw + off)[None, :]
+        with np.errstate(invalid='ignore'):
+            checker = (np.floor(fx) + np.floor(fy)) % 2
+        fshade = np.clip(1.3 / (1 + 0.12 * floor_d), 0.25, 1.0)
+        floor_rgb = np.where(checker[..., None] > 0, 140.0, 85.0) * fshade[..., None]
+        rgb[floor] = floor_rgb[floor]
+        depth[floor] = floor_d[floor]
+
+        sky = ~wall & ~floor
+        t = np.linspace(0, 1, CAM_H)[:, None, None]
+        sky_rgb = (1 - t) * np.array([40, 60, 110]) + t * np.array([150, 170, 200])
+        rgb[sky] = np.broadcast_to(sky_rgb, (CAM_H, CAM_W, 3))[sky]
+        return rgb.clip(0, 255).astype(np.uint8), depth
+
+    def publish_camera(self):
+        with np.errstate(all='ignore'):  # inf/NaN from rays that hit nothing
+            rgb, depth = self.render_camera()
+        img = PILImage.fromarray(rgb, 'RGB')
+        now = time.time()
+        ImageDraw.Draw(img).text(
+            (6, 6), f'PocketViz demo cam  {self.mode}  '
+                    f'{time.strftime("%H:%M:%S", time.localtime(now))}.{int(now % 1 * 10)}',
+            fill=(255, 255, 255))
+        rgb = np.asarray(img)
+
+        stamp = self.get_clock().now().to_msg()
+
+        raw = Image()
+        raw.header.stamp, raw.header.frame_id = stamp, 'camera_link'
+        raw.height, raw.width = CAM_H, CAM_W
+        raw.encoding = 'rgb8'
+        raw.step = CAM_W * 3
+        raw.data = rgb.tobytes()
+        self.pub_image.publish(raw)
+
+        buf = io.BytesIO()
+        img.save(buf, 'JPEG', quality=80)
+        jpeg = CompressedImage()
+        jpeg.header.stamp, jpeg.header.frame_id = stamp, 'camera_link'
+        jpeg.format = 'jpeg'
+        jpeg.data = buf.getvalue()
+        self.pub_jpeg.publish(jpeg)
+
+        dep = Image()
+        dep.header.stamp, dep.header.frame_id = stamp, 'camera_link'
+        dep.height, dep.width = CAM_H, CAM_W
+        dep.encoding = '32FC1'
+        dep.step = CAM_W * 4
+        dep.data = depth.astype('<f4').tobytes()
+        self.pub_depth.publish(dep)
+
+        info = CameraInfo()
+        info.header.stamp, info.header.frame_id = stamp, 'camera_link'
+        info.height, info.width = CAM_H, CAM_W
+        info.distortion_model = 'plumb_bob'
+        info.d = [0.0] * 5
+        cx, cy = CAM_W / 2, CAM_H / 2
+        info.k = [CAM_F, 0.0, cx, 0.0, CAM_F, cy, 0.0, 0.0, 1.0]
+        info.r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+        info.p = [CAM_F, 0.0, cx, 0.0, 0.0, CAM_F, cy, 0.0, 0.0, 0.0, 1.0, 0.0]
+        self.pub_cam_info.publish(info)
 
     def publish_map(self):
         msg = OccupancyGrid()

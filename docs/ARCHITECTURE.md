@@ -59,6 +59,13 @@ lib/
   fixed frame through the TF buffer. Current displays:
   Grid, TF, LaserScan, PointCloud2, Map (OccupancyGrid), Path, Odometry
   (pose arrow), Marker / MarkerArray (basic shapes).
+* `ImageDisplay` handles `Image` and `CompressedImage`. As in RViz, images
+  appear in their own panel (`ui/image_panels.dart`), as tiles over the 3D
+  view. Compressed frames are decoded with Flutter's image codec. Raw frames
+  are converted to RGBA by `ros/image_messages.dart`: colour encodings are
+  copied, and depth (16UC1, 32FC1) is stretched between its min and max like
+  RViz. If a frame is still decoding when the next one arrives, the new one
+  is dropped. rosbridge sends at most 10 fps.
 * Point clouds are drawn in color buckets with `drawRawPoints`, which handles
   about 50–100k points per frame on current phones. Larger clouds should
   throttle on the robot side or wait for the GPU renderer (see roadmap).
@@ -98,7 +105,8 @@ lib/
 ## Roadmap
 
 1. **MVP (this scaffold):** connect, topic picker, Grid/TF/LaserScan/Map/Path/
-   Odometry/PointCloud2/Markers, gamepad + on-screen joystick teleop.
+   Odometry/PointCloud2/Markers, Image/CompressedImage panels, gamepad +
+   on-screen joystick teleop.
 2. Time-based TF lookup, as RViz2 and tf2 do. Keep a few seconds of
    timestamped transforms per frame (static transforms stay timeless). Look
    up at each message's `header.stamp`, blending translation linearly and
@@ -108,8 +116,7 @@ lib/
 3. Robot model: fetch `/robot_description`, parse URDF, draw boxes, cylinders
    and spheres, then add mesh loading (STL/DAE through a URL or a file
    service).
-4. Camera `Image` / `CompressedImage` panel (a split view on iPad).
-5. GPU renderer (`flutter_gpu` / `flutter_scene`) for dense clouds and meshes.
-6. Interactive tools: 2D Pose Estimate and 2D Goal Pose (Nav2), publish point.
-7. Saved robot profiles and display configs. Import `.rviz` YAML files.
-8. Optional binary transport: CBOR in rosbridge, or `foxglove_bridge`.
+4. GPU renderer (`flutter_gpu` / `flutter_scene`) for dense clouds and meshes.
+5. Interactive tools: 2D Pose Estimate and 2D Goal Pose (Nav2), publish point.
+6. Saved robot profiles and display configs. Import `.rviz` YAML files.
+7. Optional binary transport: CBOR in rosbridge, or `foxglove_bridge`.

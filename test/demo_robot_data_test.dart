@@ -15,6 +15,7 @@ import 'package:pocketviz/ros/tf_buffer.dart';
 import 'package:pocketviz/viz/camera.dart';
 import 'package:pocketviz/viz/display.dart';
 import 'package:pocketviz/viz/displays/basic_displays.dart';
+import 'package:pocketviz/viz/displays/image_display.dart';
 import 'package:pocketviz/viz/displays/map_display.dart';
 import 'package:pocketviz/viz/displays/marker_display.dart';
 import 'package:pocketviz/viz/projector.dart';
@@ -69,12 +70,22 @@ void main() {
       OdometryDisplay(viz): 'odom',
       MarkerDisplay(viz, isArray: false): 'visualization_marker',
       MarkerDisplay(viz): 'visualization_marker_array',
+      ImageDisplay(viz): 'camera_image_raw',
+      ImageDisplay(viz, compressed: true): 'camera_image_raw_compressed',
+      ImageDisplay(viz, topic: '/camera/depth/image_raw'): 'camera_depth_image_raw',
     };
-    for (final MapEntry(key: d, value: topic) in displays.entries) {
-      if (topic != null) d.onMessage(load(topic));
+    // The map texture and camera images decode asynchronously, so feed the
+    // messages in real time (not testWidgets' fake clock) and give them a moment.
+    await tester.runAsync(() async {
+      for (final MapEntry(key: d, value: topic) in displays.entries) {
+        if (topic != null) d.onMessage(load(topic));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+    });
+    for (final d in displays.keys.whereType<ImageDisplay>()) {
+      expect(d.status, isNull, reason: '${d.topic}: ${d.status}');
+      expect([d.image?.width, d.image?.height], [320, 240], reason: d.topic);
     }
-    // The map texture decodes asynchronously.
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
 
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);

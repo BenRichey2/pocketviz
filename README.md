@@ -12,6 +12,10 @@ Design notes and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   double-tap gives a top-down view.
 - Displays: Grid, TF, LaserScan, PointCloud2, Map (OccupancyGrid), Path,
   Odometry, Marker, MarkerArray.
+- Camera feeds: `Image` (rgb8, bgr8, rgba8, bgra8, mono8, mono16, and 16UC1 /
+  32FC1 depth) and `CompressedImage` (JPEG/PNG), as tiles over the 3D view.
+  Tap a tile to enlarge it. Over WiFi, prefer `CompressedImage`: a raw
+  640×480 frame is about 1.2 MB of JSON.
 - Fixed-frame picker and a topic picker (through `rosapi`).
 - Teleop from a Bluetooth gamepad or an on-screen joystick:
   - Output can be `geometry_msgs/Twist`, `TwistStamped` or `sensor_msgs/Joy`

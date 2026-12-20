@@ -1,5 +1,6 @@
 import 'display.dart';
 import 'displays/basic_displays.dart';
+import 'displays/image_display.dart';
 import 'displays/map_display.dart';
 import 'displays/marker_display.dart';
 
@@ -32,6 +33,10 @@ final displayTypes = <DisplayType>[
       (c, t) => MarkerDisplay(c, topic: t, isArray: false)),
   DisplayType('MarkerArray', const ['visualization_msgs/msg/MarkerArray'],
       (c, t) => MarkerDisplay(c, topic: t, isArray: true)),
+  DisplayType('Image', const ['sensor_msgs/msg/Image'],
+      (c, t) => ImageDisplay(c, topic: t.isEmpty ? null : t)),
+  DisplayType('CompressedImage', const ['sensor_msgs/msg/CompressedImage'],
+      (c, t) => ImageDisplay(c, topic: t.isEmpty ? null : t, compressed: true)),
 ];
 
 DisplayType? displayTypeFor(String rosType) {
